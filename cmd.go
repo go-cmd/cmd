@@ -100,10 +100,8 @@ type Cmd struct {
 	beforeExecFuncs []func(cmd *exec.Cmd)
 }
 
-var (
-	// ErrNotStarted is returned by Stop if called before Start or StartWithStdin.
-	ErrNotStarted = errors.New("command not running")
-)
+// ErrNotStarted is returned by Stop if called before Start or StartWithStdin.
+var ErrNotStarted = errors.New("command not running")
 
 // Status represents the running status and consolidated return of a Cmd. It can
 // be obtained any time by calling Cmd.Status. If StartTs > 0, the command has
@@ -253,9 +251,7 @@ func (c *Cmd) Clone() *Cmd {
 
 	if len(c.beforeExecFuncs) > 0 {
 		clone.beforeExecFuncs = make([]func(cmd *exec.Cmd), len(c.beforeExecFuncs))
-		for i := range c.beforeExecFuncs {
-			clone.beforeExecFuncs[i] = c.beforeExecFuncs[i]
-		}
+		copy(clone.beforeExecFuncs, c.beforeExecFuncs)
 	}
 
 	return clone
@@ -383,10 +379,9 @@ func (c *Cmd) Status() Status {
 		}
 	} else {
 		// Still running
-		c.status.Runtime = time.Now().Sub(c.startTime).Seconds()
+		c.status.Runtime = time.Since(c.startTime).Seconds()
 		if c.stdoutBuf != nil {
 			c.status.Stdout = c.stdoutBuf.Lines()
-
 		}
 		if c.stderrBuf != nil {
 			c.status.Stderr = c.stderrBuf.Lines()
