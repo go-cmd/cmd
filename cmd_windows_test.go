@@ -4,7 +4,6 @@ package cmd_test
 
 import (
 	"errors"
-	"io/ioutil"
 	"os"
 	"os/exec"
 	"path"
@@ -189,7 +188,7 @@ func TestCmdNotStarted(t *testing.T) {
 func TestCmdOutput(t *testing.T) {
 	t.Skip("FIXME")
 
-	tmpfile, err := ioutil.TempFile("", "cmd.TestCmdOutput")
+	tmpfile, err := os.CreateTemp("", "cmd.TestCmdOutput")
 	if err != nil {
 		t.Fatal(err)
 	}
