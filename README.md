@@ -3,7 +3,8 @@
 [![Coverage Status](https://coveralls.io/repos/github/go-cmd/cmd/badge.svg?branch=main)](https://coveralls.io/github/go-cmd/cmd?branch=main)
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-cmd/cmd/.svg)](https://pkg.go.dev/github.com/go-cmd/cmd/)
 
-This package is a small but very useful wrapper around [os/exec.Cmd](https://pkg.go.dev/os/exec#Cmd) that makes it safe and simple to run external commands in highly concurrent, asynchronous, real-time applications. It works on Linux, macOS, and Windows. Here's the basic usage:
+This package is a small but very useful wrapper around [os/exec.Cmd](https://pkg.go.dev/os/exec#Cmd) that makes it safe and simple to run external commands in highly concurrent, asynchronous, real-time applications.
+It works on Linux, macOS, and Windows.
 
 ```go
 import (
@@ -65,6 +66,7 @@ As the example above shows, starting a command immediately returns a channel to 
 c := cmd.NewCmd("foo")
 s := <-c.Start()
 ```
+
 To achieve similar with `os/exec.Cmd` requires everything this package already does.
 
 ### Real-time stdout and stderr
@@ -78,6 +80,7 @@ The proper solution is to set the `io.Writer` of `Stdout`. To be thread-safe and
 ### Real-time status
 
 Similar to real-time stdout and stderr, it's nice to see, for example, elapsed runtime. This package allows that: `Status` can be called any time by any goroutine, and it returns this struct:
+
 ```go
 type Status struct {
     Cmd      string
@@ -98,19 +101,3 @@ Speaking of that struct above, Go built-in `Cmd` does not put all the return inf
 ### Proper process termination
 
 [os/exec/Cmd.Wait](https://pkg.go.dev/os/exec#Cmd.Wait) can block even after the command is killed. That can be surprising and cause problems. But `go-cmd/Cmd.Stop` reliably terminates the command, no surprises. The issue has to do with process group IDs. It's common to kill the command PID, but usually one needs to kill its process group ID instead. `go-cmd/Cmd.Stop` implements the necessary low-level magic to make this happen.
-
-### 100% test coverage, no race conditions
-
-In addition to 100% test coverage and no race conditions, this package is actively used in production environments.
-
----
-
-## Acknowledgements
-
-[Brian Ip](https://github.com/BrianIp) wrote the original code to get the exit status. Strangely, Go doesn't just provide this, it requires magic like `exiterr.Sys().(syscall.WaitStatus)` and more.
-
----
-
-## License
-
-[MIT](LICENSE) © go-Cmd.
