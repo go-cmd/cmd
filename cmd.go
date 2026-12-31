@@ -48,6 +48,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -724,24 +725,24 @@ func (rw *OutputStream) Write(p []byte) (n int, err error) {
 			break // no newline in stream, next line incomplete
 		}
 
-		// End of line offset is start (nextLine) + newline offset. Like bufio.Scanner,
-		// we allow \r\n but strip the \r too by decrementing the offset for that byte.
-		lastChar := firstChar + newlineOffset // "line\n"
-		if newlineOffset > 0 && p[newlineOffset-1] == '\r' {
-			lastChar -= 1 // "line\r\n"
-		}
-
-		// Send the line, prepend line buffer if set
+		// Assemble the line with its delimiter so CRLF can be recognized
+		// even when its two bytes arrive in separate writes.
+		end := firstChar + newlineOffset + 1
 		var line string
 		if rw.lastChar > 0 {
 			line = string(rw.buf[0:rw.lastChar])
 			rw.lastChar = 0 // reset buffer
 		}
-		line += string(p[firstChar:lastChar])
+		line += string(p[firstChar:end])
+		if strings.HasSuffix(line, "\r\n") {
+			line = line[:len(line)-2]
+		} else {
+			line = line[:len(line)-1]
+		}
 		rw.streamChan <- line // blocks if chan full
 
 		// Next line offset is the first byte (+1) after the newline (i)
-		firstChar += newlineOffset + 1
+		firstChar = end
 	}
 
 	if firstChar < n {

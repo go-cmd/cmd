@@ -1508,3 +1508,46 @@ func TestCmdLineBufferIncrease(t *testing.T) {
 	}
 	<-catStderrStatus
 }
+
+func TestOutputStreamCRLFTermination(t *testing.T) {
+	tests := []struct {
+		name   string
+		chunks []string
+		flush  bool
+		want   []string
+	}{
+		{"CRLF after LF", []string{"foo\nbar\r\n"}, false, []string{"foo", "bar"}},
+		{"LF after CRLF", []string{"abc\r\nabcd\n"}, false, []string{"abc", "abcd"}},
+		{"split CRLF", []string{"split\r", "\n"}, false, []string{"split"}},
+		{"buffered line and CRLF", []string{"split", " here\r\n"}, false, []string{"split here"}},
+		{"empty lines", []string{"\r", "\n\r\n\n"}, false, []string{"", "", ""}},
+		{"extra carriage returns", []string{"with\rinside\r\r\n"}, false, []string{"with\rinside\r"}},
+		{"plain LF", []string{"plain\n", "next\n"}, false, []string{"plain", "next"}},
+		{"unterminated", []string{"embedded\rreturn\r"}, true, []string{"embedded\rreturn\r"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			lines := make(chan string, len(test.want)+1)
+			stream := cmd.NewOutputStream(lines)
+			for _, chunk := range test.chunks {
+				n, err := stream.Write([]byte(chunk))
+				if err != nil || n != len(chunk) {
+					t.Fatalf("Write(%q) = %d, %v; want %d, nil", chunk, n, err, len(chunk))
+				}
+			}
+			if test.flush {
+				stream.Flush()
+			}
+
+			close(lines)
+			for _, want := range test.want {
+				if got, ok := <-lines; !ok || got != want {
+					t.Fatalf("Read line = %q, %t; want %q, true", got, ok, want)
+				}
+			}
+			if extra, ok := <-lines; ok {
+				t.Errorf("Unexpected extra line %q", extra)
+			}
+		})
+	}
+}
