@@ -5,6 +5,7 @@ package cmd_test
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/ioutil"
 	"os"
 	"os/exec"
@@ -1507,4 +1508,45 @@ func TestCmdLineBufferIncrease(t *testing.T) {
 		t.Fatal("timeout reading streaming output")
 	}
 	<-catStderrStatus
+}
+
+func TestOutputStreamFlushDrainsPartialLine(t *testing.T) {
+	lines := make(chan string, 4)
+	stream := cmd.NewOutputStream(lines)
+
+	write := func(text string) {
+		t.Helper()
+		if n, err := io.WriteString(stream, text); n != len(text) || err != nil {
+			t.Fatalf("WriteString(%q) = %d, %v; want %d, nil", text, n, err, len(text))
+		}
+	}
+	expectLine := func(want string) {
+		t.Helper()
+		select {
+		case got := <-lines:
+			if got != want {
+				t.Errorf("line = %q; want %q", got, want)
+			}
+		default:
+			t.Errorf("no line received; want %q", want)
+		}
+	}
+
+	stream.Flush()
+	write("first")
+	stream.Flush()
+	expectLine("first")
+
+	stream.Flush()
+	select {
+	case got := <-lines:
+		t.Errorf("second flush emitted %q; want no line", got)
+	default:
+	}
+
+	write("second\n")
+	expectLine("second")
+	write("tail")
+	stream.Flush()
+	expectLine("tail")
 }
