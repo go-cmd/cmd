@@ -788,6 +788,7 @@ func (rw *OutputStream) SetLineBufferSize(n int) {
 func (rw *OutputStream) Flush() {
 	if rw.lastChar > 0 {
 		line := string(rw.buf[0:rw.lastChar])
+		rw.lastChar = 0
 		rw.streamChan <- line
 	}
 }
