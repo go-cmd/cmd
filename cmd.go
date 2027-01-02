@@ -85,19 +85,19 @@ type Cmd struct {
 	Stderr chan string
 
 	*sync.Mutex
-	started         bool      // cmd.Start called, no error
-	stopped         bool      // Stop called
-	done            bool      // run() done
-	final           bool      // status finalized in Status
-	startTime       time.Time // if started true
-	stdoutBuf       *OutputBuffer
-	stderrBuf       *OutputBuffer
-	stdoutStream    *OutputStream
-	stderrStream    *OutputStream
-	status          Status
-	statusChan      chan Status   // nil until Start() called
-	doneChan        chan struct{} // closed when done running
-	beforeExecFuncs []func(cmd *exec.Cmd)
+	started      bool      // cmd.Start called, no error
+	stopped      bool      // Stop called
+	done         bool      // run() done
+	final        bool      // status finalized in Status
+	startTime    time.Time // if started true
+	stdoutBuf    *OutputBuffer
+	stderrBuf    *OutputBuffer
+	stdoutStream *OutputStream
+	stderrStream *OutputStream
+	status       Status
+	statusChan   chan Status   // nil until Start() called
+	doneChan     chan struct{} // closed when done running
+	options      Options
 }
 
 // ErrNotStarted is returned by Stop if called before Start or StartWithStdin.
@@ -220,13 +220,12 @@ func NewCmdOptions(options Options, name string, args ...string) *Cmd {
 		c.stderrStream.SetLineBufferSize(int(options.LineBufferSize))
 	}
 
-	if len(options.BeforeExec) > 0 {
-		c.beforeExecFuncs = []func(cmd *exec.Cmd){}
-		for _, f := range options.BeforeExec {
-			if f == nil {
-				continue
-			}
-			c.beforeExecFuncs = append(c.beforeExecFuncs, f)
+	// Keep configuration separate from the buffers released by Status.
+	c.options = options
+	c.options.BeforeExec = nil
+	for _, f := range options.BeforeExec {
+		if f != nil {
+			c.options.BeforeExec = append(c.options.BeforeExec, f)
 		}
 	}
 
@@ -237,23 +236,9 @@ func NewCmdOptions(options Options, name string, args ...string) *Cmd {
 // of the original object is lost. Cmd is one-use only, so if you need to restart
 // a Cmd, you need to Clone it.
 func (c *Cmd) Clone() *Cmd {
-	clone := NewCmdOptions(
-		Options{
-			Buffered:       c.stdoutBuf != nil,
-			CombinedOutput: c.stdoutBuf != nil,
-			Streaming:      c.stdoutStream != nil,
-		},
-		c.Name,
-		c.Args...,
-	)
+	clone := NewCmdOptions(c.options, c.Name, c.Args...)
 	clone.Dir = c.Dir
 	clone.Env = c.Env
-
-	if len(c.beforeExecFuncs) > 0 {
-		clone.beforeExecFuncs = make([]func(cmd *exec.Cmd), len(c.beforeExecFuncs))
-		copy(clone.beforeExecFuncs, c.beforeExecFuncs)
-	}
-
 	return clone
 }
 
@@ -308,7 +293,7 @@ func (c *Cmd) Stop() error {
 	defer c.Unlock()
 
 	// Flag that command was stopped, it didn't complete. This results in
-	// status.Complete = false. If beforeExecFuncs are executing (Cmd hasn't
+	// status.Complete = false. If BeforeExec functions are executing (Cmd hasn't
 	// started yet), run will return after the current func returns (fixes
 	// bug https://github.com/go-cmd/cmd/issues/94).
 	if c.stopped {
@@ -464,7 +449,7 @@ func (c *Cmd) run(in io.Reader) {
 	cmd.Dir = c.Dir
 
 	// Run all optional commands to customize underlying os/exe.Cmd.
-	for _, f := range c.beforeExecFuncs {
+	for _, f := range c.options.BeforeExec {
 		f(cmd)
 
 		// Return early if Stop called
@@ -482,7 +467,7 @@ func (c *Cmd) run(in io.Reader) {
 	// //////////////////////////////////////////////////////////////////////
 
 	// Return early if Stop called before starting the command, even if there
-	// are no beforeExecFuncs
+	// are no BeforeExec functions
 	c.Lock()
 	stopped := c.stopped
 	c.Unlock()

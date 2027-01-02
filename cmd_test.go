@@ -8,6 +8,7 @@ import (
 	"io/ioutil"
 	"os"
 	"os/exec"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -1507,4 +1508,41 @@ func TestCmdLineBufferIncrease(t *testing.T) {
 		t.Fatal("timeout reading streaming output")
 	}
 	<-catStderrStatus
+}
+
+func TestClonePreservesOutputAfterCompletion(t *testing.T) {
+	for _, combined := range []bool{false, true} {
+		opts := cmd.Options{Buffered: true, CombinedOutput: combined}
+		original := cmd.NewCmdOptions(opts, "sh", "-c", "echo out; echo err >&2")
+		before := original.Clone()
+		status := <-original.Start()
+		if status.Error != nil {
+			t.Fatal(status.Error)
+		}
+		for _, clone := range []*cmd.Cmd{before, original.Clone()} {
+			got := <-clone.Start()
+			if got.Error != nil {
+				t.Fatal(got.Error)
+			}
+			if diffs := deep.Equal(status.Stdout, got.Stdout); diffs != nil {
+				t.Errorf("combined=%v stdout: %v", combined, diffs)
+			}
+			if diffs := deep.Equal(status.Stderr, got.Stderr); diffs != nil {
+				t.Errorf("combined=%v stderr: %v", combined, diffs)
+			}
+		}
+	}
+}
+
+func TestClonePreservesStreamingBufferSize(t *testing.T) {
+	line := strings.Repeat("x", cmd.DEFAULT_LINE_BUFFER_SIZE+1)
+	original := cmd.NewCmdOptions(cmd.Options{Streaming: true, LineBufferSize: uint(len(line) + 1)}, "echo", line)
+	clone := original.Clone()
+	status := <-clone.Start()
+	if status.Error != nil {
+		t.Fatal(status.Error)
+	}
+	if got := <-clone.Stdout; got != line {
+		t.Errorf("received %d bytes, want %d", len(got), len(line))
+	}
 }
