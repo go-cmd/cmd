@@ -8,6 +8,8 @@ import (
 	"io/ioutil"
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -1446,6 +1448,26 @@ func TestStopWhileStarting(t *testing.T) {
 	}
 	if got.Exit != -1 {
 		t.Errorf("got Exit %d, expected -1", got.Exit)
+	}
+}
+
+func TestCmdBufferedLongLine(t *testing.T) {
+	longLine := strings.Repeat("a", 128*1024)
+	for _, tt := range []struct {
+		input string
+		want  []string
+	}{
+		{longLine, []string{longLine}},
+		{longLine + "\r\nafter\n", []string{longLine, "after"}},
+	} {
+		c := cmd.NewCmd("cat")
+		status := <-c.StartWithStdin(strings.NewReader(tt.input))
+		if status.Error != nil || status.Exit != 0 {
+			t.Fatalf("cat exited with %d: %v", status.Exit, status.Error)
+		}
+		if !slices.Equal(status.Stdout, tt.want) {
+			t.Errorf("incorrect buffered output for %d bytes: got %d lines, want %d", len(tt.input), len(status.Stdout), len(tt.want))
+		}
 	}
 }
 

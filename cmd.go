@@ -621,6 +621,8 @@ func (rw *OutputBuffer) Lines() []string {
 	// Scanners are io.Readers which effectively destroy the buffer by reading
 	// to EOF. So once we scan the buf to lines, the buf is empty again.
 	s := bufio.NewScanner(rw.buf)
+	// Allow the entire buffer to be one line, plus space to read EOF if it has no newline.
+	s.Buffer(nil, rw.buf.Len()+1)
 	for s.Scan() {
 		rw.lines = append(rw.lines, s.Text())
 	}
